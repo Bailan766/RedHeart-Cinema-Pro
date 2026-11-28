@@ -22,6 +22,7 @@ final class LocalRouter {
     private static final Map<String, String> ASSET_TYPES;
     private final AssetManager assets;
     private final ApiClient apiClient;
+    private final LicenseManager licenseManager;
     private final ExecutorService prefetchExecutor = Executors.newFixedThreadPool(3);
     private final Set<String> activePrefetches = ConcurrentHashMap.newKeySet();
 
@@ -39,9 +40,10 @@ final class LocalRouter {
         ASSET_TYPES = Collections.unmodifiableMap(types);
     }
 
-    LocalRouter(AssetManager assets, ApiClient apiClient) {
+    LocalRouter(AssetManager assets, ApiClient apiClient, LicenseManager licenseManager) {
         this.assets = assets;
         this.apiClient = apiClient;
+        this.licenseManager = licenseManager;
     }
 
     boolean handles(Uri uri) {
@@ -55,6 +57,23 @@ final class LocalRouter {
                 String assetName = "/".equals(path) ? "index.html" : path.substring(1);
                 return response(200, "OK", ASSET_TYPES.get(path), charsetFor(ASSET_TYPES.get(path)),
                     assets.open(assetName), cacheHeaders(path));
+            }
+            if ("/api/license/status".equals(path)) {
+                return json(licenseManager.getStatusJson(), 200);
+            }
+            if ("/api/license/activate".equals(path)) {
+                JSONObject activated = licenseManager.activate(value(uri, "key", ""));
+                return json(activated, activated.optInt("code", 200));
+            }
+            if (!licenseManager.isAuthorized()) {
+                if ("/api/img".equals(path) || "/api/key".equals(path) || "/api/m3u8".equals(path)) {
+                    return text("Activation required", "text/plain", 403);
+                }
+                JSONObject locked = new JSONObject();
+                locked.put("code", 403);
+                locked.put("msg", "请先完成永久激活");
+                locked.put("data", new org.json.JSONArray());
+                return json(locked, 403);
             }
             switch (path) {
                 case "/api/init":

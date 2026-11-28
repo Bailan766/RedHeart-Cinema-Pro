@@ -478,6 +478,43 @@ final class ApiClient {
         throw lastError != null ? lastError : new IOException("Image not found");
     }
 
+    long fetchNetworkTimeMillis() {
+        List<String> origins = new ArrayList<>();
+        origins.add(baseUrl);
+        for (String domain : config.apiDomains) {
+            if (!origins.contains(domain)) {
+                origins.add(domain);
+            }
+        }
+        synchronized (imageOrigins) {
+            for (String origin : imageOrigins) {
+                if (!origins.contains(origin)) {
+                    origins.add(origin);
+                }
+            }
+        }
+        for (String origin : origins) {
+            HttpURLConnection connection = null;
+            try {
+                connection = open(origin + "/", false);
+                connection.setRequestMethod("HEAD");
+                connection.setConnectTimeout(5_000);
+                connection.setReadTimeout(5_000);
+                connection.getResponseCode();
+                long serverDate = connection.getDate();
+                if (serverDate > 1_700_000_000_000L) {
+                    return serverDate;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+        }
+        return -1L;
+    }
+
     private JSONObject apiGet(String endpoint) throws Exception {
         List<String> domains = new ArrayList<>();
         domains.add(baseUrl);

@@ -1,4 +1,4 @@
-# 本地配置、签名密钥与含敏感信息的历史脚本（严禁提交）
+# 本地配置、签名密钥、发卡器私钥与含敏感信息的历史脚本（严禁提交）
 android/local.properties
 android/keystore.properties
 android/signing/*.jks
@@ -6,6 +6,9 @@ android/signing/*.jks
 *.keystore
 /server.py
 .session_cache.json
+*发卡器*.html
+keygen*.html
+license-keys*.json
 
 # 编译产物与安装包（包含编译期配置或第三方大文件）
 *.apk

@@ -1,6 +1,6 @@
 # Android 构建说明
 
-当前版本：3.3.1，`versionCode=7`。项目概览见 [README](../README.md)，维护细节见 [交接文档](../交接文档.md)。
+当前版本：3.5.0，`versionCode=9`。项目概览见 [README](../README.md)，维护细节见 [交接文档](../交接文档.md)。
 
 ## 环境
 
@@ -85,7 +85,7 @@ try {
 ## 发布时同步
 
 1. 更新 `app/build.gradle` 的 `versionCode` 和 `versionName`，版本码需递增。
-2. 同步 `app/src/main/assets/index.html` 中的版本文字和资源查询参数；当前是 `?v=7`。
+2. 同步 `app/src/main/assets/index.html` 中的版本文字和资源查询参数；当前是 `?v=9`。
 3. 继续使用现有发布签名；新增内置资源时同步 `LocalRouter.java` 的资源路由表。
 4. 构建成功后交付带版本号的 APK，并更新根目录 README 和交接文档。
 
