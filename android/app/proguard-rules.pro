@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class com.redheart.cinemapro.MainActivity { *; }
+-dontwarn org.json.**

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1A1A20">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' https: blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+  <title>红心 Cinema Pro</title>
+  <link rel="stylesheet" href="/app.css?v=7">
+  <script src="/icons.js?v=7" defer></script>
+  <script src="/hls.min.js?v=7" defer></script>
+  <script src="/artplayer.js?v=7" defer></script>
+  <script src="/recommender.js?v=7" defer></script>
+  <script src="/app.js?v=7" defer></script>
+</head>
+<body>
+  <div id="appShell">
+    <header class="page-header">
+      <div>
+        <div class="brand"><img src="/logo.png" alt=""><span>红心 Cinema Pro</span></div>
+        <h1 id="pageTitle">探索</h1>
+      </div>
+      <button class="icon-button header-action" id="historyShortcut" aria-label="观看历史" title="观看历史"><i data-lucide="history"></i></button>
+    </header>
+    <main id="mainContent">
+      <section id="explorePage" aria-label="探索">
+        <form class="search-bar" id="searchForm" role="search">
+          <button type="submit" class="icon-button" aria-label="搜索" title="搜索"><i data-lucide="search"></i></button>
+          <input id="searchInput" type="search" placeholder="搜索感兴趣的内容" aria-label="搜索内容" autocomplete="off" enterkeyhint="search">
+          <button type="button" class="icon-button search-clear" id="searchClear" hidden aria-label="清空搜索" title="清空搜索"><i data-lucide="x"></i></button>
+          <div class="category-field"><select id="categorySelect" aria-label="浏览分类"><option value="2">全部</option></select><i data-lucide="chevron-down"></i></div>
+        </form>
+        <div class="tabs explore-tabs" role="tablist" aria-label="探索频道">
+          <button class="tab selected" role="tab" aria-selected="true" data-feed="classify" aria-controls="exploreResults">精选</button>
+          <button class="tab" role="tab" aria-selected="false" data-feed="brush" aria-controls="exploreResults">推荐</button>
+          <button class="tab" role="tab" aria-selected="false" data-feed="short" aria-controls="exploreResults">短片</button>
+          <button class="tab" role="tab" aria-selected="false" data-feed="free" aria-controls="exploreResults">限免</button>
+          <button class="tab" role="tab" aria-selected="false" data-feed="hot" aria-controls="exploreResults">热播</button>
+        </div>
+        <section id="exploreResults" role="tabpanel" aria-label="频道内容">
+          <div class="section-heading"><div><h2 id="feedTitle">值得一看</h2><p id="feedSubtitle">精选内容，随心发现</p></div><label class="sort-control" id="sortControl"><i data-lucide="arrow-down-wide-narrow"></i><select id="sortSelect" aria-label="内容排序"><option value="1">最新</option><option value="2">最热</option><option value="3">好评</option></select></label><button type="button" class="rec-refresh-btn" id="refreshRecBtn" hidden><i data-lucide="refresh-cw"></i><span>换一批</span></button></div>
+          <div class="rec-chips" id="recProfileBar" hidden role="group" aria-label="你的兴趣偏好"></div>
+          <div class="content-grid" id="exploreGrid" aria-live="polite"></div>
+          <div class="load-more"><button id="loadMoreBtn" class="tonal-button">加载更多<i data-lucide="chevron-down"></i></button></div>
+        </section>
+      </section>
+      <section id="libraryPage" aria-label="书架" hidden>
+        <div class="library-summary"><p>收藏喜欢的，接着看过的。</p><span id="libraryCount">0 项收藏</span></div>
+        <div class="tabs library-tabs" role="tablist" aria-label="书架内容">
+          <button class="tab selected" role="tab" aria-selected="true" data-library="favorites" aria-controls="libraryResults"><i data-lucide="bookmark"></i>收藏<span id="favoriteCount">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-library="history" aria-controls="libraryResults"><i data-lucide="history"></i>历史<span id="historyCount">0</span></button>
+        </div>
+        <div class="search-bar library-search"><i data-lucide="search"></i><input id="librarySearch" type="search" aria-label="搜索书架" placeholder="在书架中查找" autocomplete="off"><button type="button" class="icon-button search-clear" id="librarySearchClear" hidden aria-label="清空筛选" title="清空筛选"><i data-lucide="x"></i></button></div>
+        <section id="libraryResults" role="tabpanel" aria-label="书架列表"><div class="content-grid" id="libraryGrid" aria-live="polite"></div></section>
+      </section>
+      <section id="settingsPage" aria-label="设置" hidden>
+        <div class="settings-intro"><i data-lucide="sliders-horizontal"></i><p>按自己的节奏观看</p></div>
+        <section class="settings-group"><h2>播放偏好</h2>
+          <div class="settings-card">
+            <label class="setting-row"><i data-lucide="repeat-2"></i><span class="setting-copy"><strong>自动连播</strong><span>播放结束后继续下一部</span></span><input id="settingAutoNext" class="switch" type="checkbox" role="switch"></label>
+            <label class="setting-row"><i data-lucide="rotate-ccw"></i><span class="setting-copy"><strong>记住播放进度</strong><span>从上次离开的地方继续</span></span><input id="settingResume" class="switch" type="checkbox" role="switch"></label>
+            <label class="setting-row"><i data-lucide="zap"></i><span class="setting-copy"><strong>预加载下一部</strong><span>提前加载播放信息，切换更流畅</span></span><input id="settingPrefetch" class="switch" type="checkbox" role="switch"></label>
+            <label class="setting-row"><i data-lucide="gauge"></i><span class="setting-copy"><strong>默认播放速度</strong><span>应用于下一次播放</span></span><select id="settingSpeed" aria-label="默认播放速度"><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+          </div>
+        </section>
+        <section class="settings-group"><h2>推荐偏好</h2>
+          <div class="settings-card">
+            <label class="setting-row"><i data-lucide="sparkles"></i><span class="setting-copy"><strong>个性化推荐</strong><span>结合收藏、观看时长与搜索偏好生成推荐</span></span><input id="settingPersonalize" class="switch" type="checkbox" role="switch"></label>
+            <button class="setting-row" id="resetProfile"><i data-lucide="rotate-ccw"></i><span class="setting-copy"><strong>重置推荐画像</strong><span id="profileDescription">尚未形成明显偏好</span></span><i data-lucide="chevron-right"></i></button>
+          </div>
+        </section>
+        <section class="settings-group"><h2>本地记录</h2>
+          <div class="settings-card">
+            <button class="setting-row" id="clearHistory"><i data-lucide="trash-2"></i><span class="setting-copy"><strong>清空观看历史</strong><span id="historyDescription">暂无观看记录</span></span><i data-lucide="chevron-right"></i></button>
+          </div>
+        </section>
+        <section class="settings-group"><h2>关于</h2>
+          <div class="settings-card">
+            <div class="setting-row"><img class="about-logo" src="/logo.png" alt=""><span class="setting-copy"><strong>红心 Cinema Pro</strong><span>版本 3.3.1</span></span><span class="version-badge">Android</span></div>
+            <button class="setting-row" id="openDisclaimer"><i data-lucide="shield-check"></i><span class="setting-copy"><strong>使用声明</strong><span>使用范围与相关说明</span></span><i data-lucide="chevron-right"></i></button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <aside id="miniPlayer" class="mini-player" hidden aria-label="迷你播放条">
+      <button type="button" class="mini-expand" id="miniExpand" aria-label="展开播放器">
+        <img id="miniThumb" class="mini-thumb" src="/logo.png" alt="">
+        <span class="mini-copy">
+          <strong id="miniTitle"></strong>
+          <small id="miniSubtitle"></small>
+        </span>
+      </button>
+      <div class="mini-controls">
+        <button type="button" class="icon-button mini-btn" id="miniTogglePlay" aria-label="暂停" title="暂停"><i data-lucide="pause"></i></button>
+        <button type="button" class="icon-button mini-btn" id="miniNext" aria-label="下一部" title="下一部"><i data-lucide="skip-forward"></i></button>
+        <button type="button" class="icon-button mini-btn" id="miniClose" aria-label="关闭播放" title="关闭播放"><i data-lucide="x"></i></button>
+      </div>
+      <span class="mini-progress" id="miniProgress"></span>
+    </aside>
+    <button type="button" class="back-to-top" id="backToTopBtn" hidden aria-label="回到顶部" title="回到顶部"><i data-lucide="arrow-up"></i></button>
+    <nav class="bottom-nav" aria-label="主导航"><div class="nav-inner">
+      <button class="nav-item selected" data-page="explore" aria-current="page"><span class="nav-indicator"><i data-lucide="compass"></i></span><span>探索</span></button>
+      <button class="nav-item" data-page="library"><span class="nav-indicator"><i data-lucide="library-big"></i></span><span>书架</span></button>
+      <button class="nav-item" data-page="settings"><span class="nav-indicator"><i data-lucide="settings-2"></i></span><span>设置</span></button>
+    </div></nav>
+  </div>
+  <dialog id="playerSheet" class="player-sheet" aria-labelledby="nowTitle">
+    <div class="sheet-handle" aria-hidden="true"><span></span></div>
+    <div class="player-sheet-header"><span><i data-lucide="clapperboard"></i><span id="playerSheetStatus">正在播放</span></span><button class="icon-button" id="closePlayer" aria-label="收起播放器" title="收起为迷你播放条"><i data-lucide="chevron-down"></i></button></div>
+    <div class="player-stage" id="playerStage">
+      <div id="artplayer-app"></div>
+      <div class="gesture-badge speed-badge" id="speedBadge" hidden><i data-lucide="fast-forward"></i><span>2.0× 倍速播放中</span></div>
+      <div class="gesture-badge seek-badge seek-left" id="seekLeftBadge" hidden><i data-lucide="rewind"></i><span id="seekLeftText">-10s</span></div>
+      <div class="gesture-badge seek-badge seek-right" id="seekRightBadge" hidden><i data-lucide="fast-forward"></i><span id="seekRightText">+10s</span></div>
+      <div class="gesture-badge swipe-badge" id="swipeBadge" hidden></div>
+    </div>
+    <div class="player-detail"><h2 id="nowTitle"></h2><p id="nowSubtitle"></p><div class="player-actions">
+      <button class="icon-button" id="prevVideo" aria-label="上一部" title="上一部"><i data-lucide="skip-back"></i></button>
+      <button class="tonal-button" id="nextVideo"><i data-lucide="skip-forward"></i>下一部</button>
+      <button class="icon-button" id="playerFavorite" aria-label="收藏" aria-pressed="false" title="收藏"><i data-lucide="bookmark"></i></button>
+    </div><div id="nowTags" class="tags"></div><details class="queue related-section" id="relatedSection" open hidden><summary><span>相关推荐</span><span id="relatedCount">0</span><i data-lucide="chevron-down"></i></summary><div id="relatedList"></div></details><details class="queue"><summary>播放列表<span id="queueCount">0</span><i data-lucide="chevron-down"></i></summary><div id="queueList"></div></details></div>
+  </dialog>
+  <dialog id="confirmDialog" class="app-dialog" aria-labelledby="confirmTitle"><i data-lucide="trash-2" class="dialog-symbol"></i><h2 id="confirmTitle">清空观看历史？</h2><p>观看记录和播放进度会被移除，收藏会保留。</p><div class="dialog-actions"><button class="text-button" id="cancelClear">取消</button><button class="filled-button" id="confirmClear">清空</button></div></dialog>
+  <dialog id="resetProfileDialog" class="app-dialog" aria-labelledby="resetProfileTitle"><i data-lucide="rotate-ccw" class="dialog-symbol"></i><h2 id="resetProfileTitle">重置推荐画像？</h2><p>会清空已学习的搜索、观看权重和不感兴趣记录，收藏和历史会保留，后续观看会重新学习。</p><div class="dialog-actions"><button class="text-button" id="cancelResetProfile">取消</button><button class="filled-button" id="confirmResetProfile">重置</button></div></dialog>
+  <dialog id="disclaimerModal" class="app-dialog" aria-labelledby="disclaimerTitle"><i data-lucide="shield-check" class="dialog-symbol"></i><h2 id="disclaimerTitle">使用声明</h2><div class="dialog-copy"><p>仅限年满 18 周岁的用户使用。</p><p>本应用为流媒体播放技术工具，内容由第三方接口提供。请遵守所在地法律法规，不得用于违法用途或未经授权的传播。</p><p>继续使用即表示你已阅读并同意上述说明。</p></div><div class="dialog-actions"><button class="text-button" id="rejectDisclaimer">退出</button><button class="filled-button" id="acceptDisclaimer">已满 18 岁，同意</button></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

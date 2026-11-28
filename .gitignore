@@ -1,0 +1,27 @@
+# 本地配置、签名密钥与含敏感信息的历史脚本（严禁提交）
+android/local.properties
+android/keystore.properties
+android/signing/*.jks
+*.jks
+*.keystore
+/server.py
+.session_cache.json
+
+# 编译产物与安装包（包含编译期配置或第三方大文件）
+*.apk
+*.aab
+*.idsig
+
+# Android / Gradle / IDE 生成文件
+.gradle/
+android/.gradle/
+.idea/
+android/.idea/
+**/build/
+*.iml
+
+# Python / 系统临时文件
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

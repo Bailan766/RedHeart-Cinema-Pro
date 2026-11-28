@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' https: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" />
+  <title>红心 Cinema Pro</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <script src="/hls.min.js"></script>
+  <script src="/artplayer.js"></script>
+    <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+
+  <!-- Security & Legal Disclaimer Startup Modal -->
+  <div id="disclaimerModal">
+    <div class="disclaimer-card">
+      <div class="disclaimer-header">
+        <img src="/logo.png" alt="Logo" />
+        <div class="disclaimer-title-wrap">
+          <h2>安全告知与免责声明</h2>
+          <p>请在使用前仔细阅读以下使用限制与免责条款</p>
+        </div>
+      </div>
+
+      <div class="disclaimer-alert">
+        <strong>严禁使用警示：</strong>严禁未满 18 周岁未成年人使用本软件！严禁在当地法律法规禁止访问此类内容的国家或地区安装、打开或使用本软件！
+      </div>
+
+      <div class="disclaimer-body">
+        <p><strong>1. 技术测试与非存储声明：</strong>本软件仅作为流媒体播放协议与播放器界面重构的技术研究测试工具。软件本身不提供、不存储、不制作、不上传、不托管任何音视频文件，所有数据均由第三方公开接口实时解析加载。</p>
+        <p><strong>2. 禁止使用条款：</strong>严禁将本软件用于任何非法用途、商业牟利、公开传播、违规分发或违反所在地法律法规的行为。任何违反上述规定的个人或组织均被严格禁止使用本软件。</p>
+        <p><strong>3. 风险与责任自负：</strong>使用者必须自行核实所在国家或地区的法律法规，因下载、安装、浏览或使用本工具所产生的一切直接或间接法律责任、安全风险均由使用者本人独立承担，与本工具无关。</p>
+        <p><strong>4. 退出与销毁：</strong>若您未满 18 周岁，或不同意本声明中的任意条款，请立即点击下方“不同意并退出”并彻底卸载删除本软件。</p>
+      </div>
+
+      <div class="disclaimer-actions">
+        <button class="btn-reject" onclick="rejectDisclaimer()">不同意并退出</button>
+        <button class="btn-accept" onclick="acceptDisclaimer()">我已年满18周岁，知悉并同意</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="brand" onclick="switchFeed('classify', 2, '精选视频')">
+      <div class="brand-logo">
+        <img src="/logo.png" alt="logo" />
+      </div>
+      <span class="brand-title">红心 Cinema Pro</span>
+    </div>
+
+    <div class="search-wrap">
+      <input id="searchInput" class="search-input" type="text" placeholder="搜索视频标题、番号、演员或标签..." onkeydown="if(event.key==='Enter') doSearch()" />
+      <button class="search-btn" onclick="doSearch()" title="搜索">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+    </div>
+
+    <div class="top-actions">
+      <button class="top-btn" id="shortModeTopBtn" onclick="switchFeed('short', 0, '短视频')" title="竖屏短视频模式">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>短视频模式</span>
+      </button>
+      <button class="top-btn" id="wideBtn" onclick="toggleWideMode()" title="宽屏模式">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+        <span>宽屏</span>
+      </button>
+      <button class="top-btn" onclick="showDisclaimerModal()" title="安全与免责声明">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>免责声明</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Horizontal Navigation Bar -->
+  <nav class="mobile-nav-bar" id="mobileNavBar">
+    <div class="mobile-nav-chip active" onclick="switchFeed('classify', 2, '精选视频', this)">精选</div>
+    <div class="mobile-nav-chip" onclick="switchFeed('short', 0, '短视频', this)">短视频</div>
+    <div class="mobile-nav-chip" onclick="switchFeed('brush', 1, '每日推荐', this)">推荐</div>
+    <div class="mobile-nav-chip" onclick="switchFeed('free', 0, '限免专区', this)">限免</div>
+    <div class="mobile-nav-chip" onclick="switchFeed('hot', 0, '全站热播', this)">热播</div>
+    <div class="mobile-nav-chip" onclick="switchLocalFeed('favorites', '我的收藏', this)">收藏 (<span id="favCountMobile">0</span>)</div>
+    <div class="mobile-nav-chip" onclick="switchLocalFeed('history', '播放历史', this)">历史</div>
+    <div class="mobile-nav-chip" onclick="showDisclaimerModal()">免责声明</div>
+    <span id="mobileCategoryChips" style="display:inline-flex;gap:8px;"></span>
+  </nav>
+
+  <!-- Main Workspace -->
+  <div class="layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="nav-group-title">发现</div>
+      <div class="nav-item active" onclick="switchFeed('classify', 2, '精选视频', this)">
+        <span>精选视频</span>
+      </div>
+      <div class="nav-item" id="navShortItem" onclick="switchFeed('short', 0, '短视频', this)">
+        <span>短视频 (竖屏)</span>
+      </div>
+      <div class="nav-item" onclick="switchFeed('brush', 1, '每日推荐', this)">
+        <span>每日推荐</span>
+      </div>
+      <div class="nav-item" onclick="switchFeed('free', 0, '限免专区', this)">
+        <span>限免专区</span>
+      </div>
+      <div class="nav-item" onclick="switchFeed('hot', 0, '全站热播', this)">
+        <span>全站热播</span>
+      </div>
+
+      <div class="nav-group-title">频道分类</div>
+      <div id="categoryNavList"></div>
+
+      <div class="nav-group-title">我的记录</div>
+      <div class="nav-item" onclick="switchLocalFeed('favorites', '我的收藏', this)">
+        <span>我的收藏</span>
+        <span class="nav-count" id="favCountBadge">0</span>
+      </div>
+      <div class="nav-item" onclick="switchLocalFeed('history', '播放历史', this)">
+        <span>播放历史</span>
+        <span class="nav-count" id="histCountBadge">0</span>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Theater Section (Supports both 16:9 Cinema & 9:16 Short Video Mode) -->
+      <section class="theater-section" id="theaterSection">
+        <div class="player-column">
+          <div class="short-stage-wrapper" id="shortStageWrapper">
+            <div class="player-stage-anchor" id="playerStageAnchor">
+              <div class="player-floating-box" id="playerFloatingBox">
+                <!-- Custom Sleek Mini-Player Top Bar -->
+                <div class="mini-bar">
+                  <span class="mini-title" id="miniTitle" onclick="scrollToMainPlayer()" title="点击返回顶部主播放器">正在播放</span>
+                  <div class="mini-actions">
+                    <button class="mini-icon-btn" onclick="scrollToMainPlayer()" title="返回主剧场">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+                    </button>
+                    <button class="mini-icon-btn" onclick="playNextVideo()" title="下一部">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                    </button>
+                    <button class="mini-icon-btn" onclick="closeMiniPlayer()" title="关闭小窗">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Artplayer Container -->
+                <div id="artplayer-app"></div>
+
+                <!-- Short Video Mode Bottom Overlay -->
+                <div class="short-overlay-info">
+                  <div class="short-overlay-author" id="shortAuthor">@官方频道</div>
+                  <div class="short-overlay-title" id="shortTitle">加载中...</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Short Video Mode Right-Side Vertical Action Column -->
+            <div class="short-side-controls">
+              <button class="short-round-btn" onclick="playPrevVideo()" title="上一条短视频 (↑)">
+                <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+              </button>
+              <button class="short-round-btn" id="shortFavBtn" onclick="toggleFavoriteCurrent()" title="收藏">
+                <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+              <button class="short-round-btn" onclick="playNextVideo()" title="下一条短视频 (↓)">
+                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="player-meta-bar">
+            <div class="now-playing-info">
+              <h1 class="now-playing-title" id="nowTitle">正在加载视频...</h1>
+              <div class="now-playing-sub">
+                <span class="author-chip" id="nowAuthor">官方频道</span>
+                <span id="nowStats"></span>
+                <div id="nowTags" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              </div>
+            </div>
+
+            <div class="player-actions">
+              <button class="action-btn" id="favCurrentBtn" onclick="toggleFavoriteCurrent()">
+                <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                <span id="favCurrentText">收藏</span>
+              </button>
+              <button class="action-btn active" id="autoNextBtn" onclick="toggleAutoNext()">
+                <svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                <span>连播</span>
+              </button>
+              <button class="action-btn" onclick="playNextVideo()">
+                <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                <span>下一部</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Up Next Queue -->
+        <aside class="queue-panel">
+          <div class="queue-header">
+            <span>播放列表 (<span id="queueCount">0</span>)</span>
+            <div class="queue-header-actions">
+              <span>预加载加速</span>
+              <button id="queueToggle" class="queue-toggle" type="button" aria-expanded="true">收起</button>
+            </div>
+          </div>
+          <div class="queue-list" id="queueList"></div>
+        </aside>
+      </section>
+
+      <!-- Feed Section -->
+      <section>
+        <div class="feed-header">
+          <h2 class="feed-title" id="feedTitle">精选视频</h2>
+
+          <!-- Local Search Filter inside Favorites / History -->
+          <div class="local-filter-wrap" id="localFilterWrap">
+            <input id="localFilterInput" class="local-filter-input" type="text" placeholder="在当前收藏/历史中筛选..." oninput="filterLocalVideos(this.value)" />
+          </div>
+
+          <div class="sort-tabs" id="sortTabs">
+            <button class="sort-tab active" onclick="changeSort(1, this)">最新</button>
+            <button class="sort-tab" onclick="changeSort(2, this)">最热</button>
+            <button class="sort-tab" onclick="changeSort(3, this)">好评</button>
+          </div>
+        </div>
+
+        <div class="video-grid" id="videoGrid" style="margin-top: 16px;"></div>
+
+        <div class="load-more-wrap" id="loadMoreWrap">
+          <button class="load-more-btn" id="loadMoreBtn" onclick="loadMoreVideos()">加载更多</button>
+        </div>
+      </section>
+
+      <!-- Footer Security & Legal Disclaimer -->
+      <footer class="app-footer">
+        <div><strong>安全与免责声明：</strong>本软件仅用于流媒体播放内核技术演示，不存储、不上传、不分发任何音视频内容。</div>
+        <div>严禁未满 18 周岁未成年人使用，严禁在法律法规禁止的地区使用，严禁用于任何违法违规或商业用途。使用者须自行承担一切法律责任。</div>
+      </footer>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+import java.util.Properties
+
+plugins {
+    id "com.android.application"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+
+def configValue = { String name ->
+    def value = System.getenv(name) ?: localProperties.getProperty(name)
+    if (value == null || value.trim().isEmpty()) {
+        throw new GradleException("Missing ${name}. Add it to android/local.properties or the environment.")
+    }
+    value.trim()
+}
+
+def javaString = { String value ->
+    '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    namespace "com.redheart.cinemapro"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.redheart.cinemapro"
+        minSdk 24
+        targetSdk 35
+        versionCode 7
+        versionName "3.3.1"
+
+        buildConfigField "String", "API_DOMAINS", javaString(configValue("REDHEART_API_DOMAINS"))
+        buildConfigField "String", "IMAGE_DOMAINS", javaString(configValue("REDHEART_IMAGE_DOMAINS"))
+        buildConfigField "String", "API_TOKEN", javaString(configValue("REDHEART_TOKEN"))
+        buildConfigField "String", "DEVICE_ID", javaString(configValue("REDHEART_DEVICE_ID"))
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            release {
+                storeFile rootProject.file(keystoreProperties["storeFile"])
+                storePassword keystoreProperties["storePassword"]
+                keyAlias keystoreProperties["keyAlias"]
+                keyPassword keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+}
