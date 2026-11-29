@@ -36,13 +36,18 @@ android {
         applicationId "com.redheart.cinemapro"
         minSdk 24
         targetSdk 35
-        versionCode 10
-        versionName "3.5.1"
+        versionCode 11
+        versionName "3.5.2"
 
         buildConfigField "String", "API_DOMAINS", javaString(configValue("REDHEART_API_DOMAINS"))
         buildConfigField "String", "IMAGE_DOMAINS", javaString(configValue("REDHEART_IMAGE_DOMAINS"))
         buildConfigField "String", "API_TOKEN", javaString(configValue("REDHEART_TOKEN"))
         buildConfigField "String", "DEVICE_ID", javaString(configValue("REDHEART_DEVICE_ID"))
+        ["BASE", "KEY", "IV", "IMAGE_KEY", "IMAGE_IV"].each { suffix ->
+            def name = "CURRENT_SOURCE_${suffix}"
+            def value = System.getenv(name) ?: localProperties.getProperty(name, "")
+            buildConfigField "String", name, javaString(value)
+        }
     }
 
     signingConfigs {
@@ -90,4 +95,5 @@ android {
 
 dependencies {
     testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
 }

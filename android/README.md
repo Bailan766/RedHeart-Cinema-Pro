@@ -1,6 +1,6 @@
 # Android 构建说明
 
-当前版本：3.5.1，`versionCode=10`。项目概览见 [README](../README.md)，维护细节见 [交接文档](../交接文档.md)。
+当前版本：3.5.2，`versionCode=11`。项目概览见 [README](../README.md)，维护细节见 [交接文档](../交接文档.md)。
 
 ## 环境
 
@@ -30,6 +30,8 @@
 | `REDHEART_DEVICE_ID` | 请求使用的设备标识 |
 
 四个 `REDHEART_*` 值也支持环境变量，环境变量优先。不要在文档、截图或日志中输出令牌、签名密码。
+
+可选的新内容源使用 `CURRENT_SOURCE_BASE`、`CURRENT_SOURCE_KEY`、`CURRENT_SOURCE_IV`，封面使用 `CURRENT_SOURCE_IMAGE_KEY`、`CURRENT_SOURCE_IMAGE_IV`，同样从环境变量或本地配置读取。缺少接口配置时该源不可选。列表、搜索、详情请求经原生层编码和解码；播放前按内容编号获取详情，网络重试失败后重新获取一次地址。请求不导入第三方用户 token，设备标识在本机生成。接口内容中的广告条目会被排除。调试记录、运行响应及临时播放地址仅保存在忽略目录中。
 
 发布构建读取 `keystore.properties`，格式参考同名 `.example`。当前签名文件为 `signing/redheart-release.jks`，别名 `redheart`。缺少签名配置时 Gradle 仍可能生成未签名包，不能把它当作可安装发布包交付。
 
@@ -85,7 +87,7 @@ try {
 ## 发布时同步
 
 1. 更新 `app/build.gradle` 的 `versionCode` 和 `versionName`，版本码需递增。
-2. 同步 `app/src/main/assets/index.html` 中的版本文字和资源查询参数；当前是 `?v=10`。
+2. 同步 `app/src/main/assets/index.html` 中的版本文字和资源查询参数；当前是 `?v=11`。
 3. 继续使用现有发布签名；新增内置资源时同步 `LocalRouter.java` 的资源路由表。
 4. 构建成功后交付带版本号的 APK，并更新根目录 README 和交接文档。
 

@@ -211,6 +211,9 @@ const state = {
 
 let art = null;
 let hls = null;
+let sourceDetailController = null;
+let playerOpenId = 0;
+let sourceRefreshAttempted = false;
 let requestController = null;
 let relatedController = null;
 let sourceSwitchInProgress = false;
@@ -970,6 +973,8 @@ function expandMiniPlayer() {
 }
 
 function stopMiniPlayer() {
+  playerOpenId++;
+  sourceDetailController?.abort();
   haptic('tick');
   if (art && activeWatch.video) {
     activeWatch.maxSec = Math.max(activeWatch.maxSec, Math.floor(art.currentTime || 0));
@@ -1190,10 +1195,13 @@ function initPlayer() {
           hls = instance;
           let retries = 0;
           instance.on(Hls.Events.ERROR, (_, data) => {
-            if (!data.fatal) return;
+            if (!data.fatal || hls !== instance) return;
             if (++retries <= 2 && data.type === Hls.ErrorTypes.NETWORK_ERROR) { player.notice.show = '正在重试播放'; instance.startLoad(); }
             else if (retries <= 2 && data.type === Hls.ErrorTypes.MEDIA_ERROR) instance.recoverMediaError();
-            else { player.notice.show = '加载失败，请重新选择视频'; instance.destroy(); }
+            else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && canResolveSourceVideo(state.current) && !sourceRefreshAttempted) {
+              sourceRefreshAttempted = true;
+              refreshSourcePlayback(instance);
+            } else { player.notice.show = '加载失败，请重新选择视频'; instance.destroy(); }
           });
           instance.loadSource(url);
           instance.attachMedia(video);
@@ -1290,8 +1298,57 @@ function playbackUrl(video) {
   return url;
 }
 
-function openVideo(video, playlist, options = {}) {
+function canResolveSourceVideo(video) {
+  return video?.sourceKey === 'currentapk' && /^\d{1,18}$/.test(String(video.contentId || ''));
+}
+
+async function resolveSourceVideo(video, signal) {
+  if (!canResolveSourceVideo(video)) return video;
+  const json = await requestJson('/api/source/detail?' + new URLSearchParams({ id: video.contentId }), signal);
+  if (json.code !== 200 || !json.data?.m3u8Url || json.data.videoId !== video.videoId) {
+    throw new Error('未取得对应视频的播放地址');
+  }
+  return { ...video, ...json.data };
+}
+
+async function refreshSourcePlayback(failedInstance) {
+  const previous = state.current;
+  const opening = playerOpenId;
+  const seconds = art?.currentTime || 0;
+  sourceDetailController?.abort();
+  const controller = new AbortController();
+  sourceDetailController = controller;
+  const timer = setTimeout(() => controller.abort(), 22000);
+  if (art) art.notice.show = '正在更新播放地址';
+  try {
+    const updated = await resolveSourceVideo(previous, controller.signal);
+    if (opening !== playerOpenId || state.current !== previous || hls !== failedInstance) return;
+    state.current = updated;
+    activeWatch.video = updated;
+    await art.switchUrl(playbackUrl(updated));
+    if (opening === playerOpenId && state.current === updated && seconds > 0) art.seek = seconds;
+  } catch (_) {
+    if (opening === playerOpenId && art) art.notice.show = '更新失败，请重新打开视频';
+  } finally { clearTimeout(timer); }
+}
+
+async function openVideo(video, playlist, options = {}) {
+  const opening = ++playerOpenId;
+  sourceDetailController?.abort();
+  if (canResolveSourceVideo(video)) {
+    const controller = new AbortController();
+    sourceDetailController = controller;
+    const timer = setTimeout(() => controller.abort(), 22000);
+    try {
+      video = await resolveSourceVideo(video, controller.signal);
+      if (opening !== playerOpenId) return;
+    } catch (error) {
+      if (opening === playerOpenId) toast(error.name === 'AbortError' ? '获取播放地址超时，请重试' : error.message, 'error');
+      return;
+    } finally { clearTimeout(timer); }
+  }
   if (!video.m3u8Url) { toast('该内容暂无播放地址', 'error'); return; }
+  sourceRefreshAttempted = false;
   if (activeWatch.video && activeWatch.video.videoId !== video.videoId) {
     if (art) activeWatch.maxSec = Math.max(activeWatch.maxSec, Math.floor(art.currentTime || 0));
     flushActiveWatch();
@@ -1372,6 +1429,8 @@ function playAdjacent(step, options = {}) {
 }
 
 function closePlayer() {
+  playerOpenId++;
+  sourceDetailController?.abort();
   const stopCompletely = state.stoppingPlayer || !state.current;
   state.stoppingPlayer = false;
   if (art && activeWatch.video) {
@@ -1602,6 +1661,8 @@ async function switchVideoSource(key) {
     state.settings.videoSource = data.current;
     save('hx_settings', state.settings);
     requestController?.abort();
+    playerOpenId++;
+    sourceDetailController?.abort();
     relatedController?.abort();
     state.category = 2;
     state.lastId = 0;

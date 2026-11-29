@@ -127,3 +127,52 @@ test('an old startup source response cannot replace an explicit switch', async (
   await startup;
   assert.equal(vm.runInContext('state.settings.videoSource', c), 'currentapk');
 });
+
+test('opening saved content fetches a fresh detail URL using its stable content id', async () => {
+  const c = app();
+  const urls = [];
+  c.requestJson = async url => {
+    urls.push(url);
+    return { code: 200, data: { videoId: 'current-42', contentId: '42', m3u8Url: '/api/source/media?url=fresh' } };
+  };
+  c.saved = { sourceKey: 'currentapk', videoId: 'current-42', contentId: '42', m3u8Url: 'https://expired.example/list.m3u8' };
+  const updated = await vm.runInContext('resolveSourceVideo(saved)', c);
+  assert.deepEqual(urls, ['/api/source/detail?id=42']);
+  assert.equal(updated.m3u8Url, '/api/source/media?url=fresh');
+});
+
+test('local and legacy external videos keep their existing playback path', async () => {
+  const c = app();
+  c.requestJson = async () => { throw new Error('Unexpected detail request'); };
+  c.saved = { videoId: 42, m3u8Url: '/api/m3u8?videoId=42' };
+  assert.equal(await vm.runInContext('resolveSourceVideo(saved)', c), c.saved);
+});
+
+test('detail responses for another video are rejected before playback', async () => {
+  const c = app();
+  c.requestJson = async () => ({ code: 200, data: { videoId: 'current-99', m3u8Url: '/wrong' } });
+  await assert.rejects(vm.runInContext("resolveSourceVideo({sourceKey:'currentapk',videoId:'current-42',contentId:'42'})", c), /对应视频/);
+});
+
+test('stopping playback cancels a pending detail request and prevents reopening', async () => {
+  const c = app();
+  let release, signal;
+  c.requestJson = (_, s) => { signal = s; return new Promise(resolve => { release = resolve; }); };
+  const pending = vm.runInContext("openVideo({sourceKey:'currentapk',videoId:'current-42',contentId:'42'}, [])", c);
+  vm.runInContext('playerOpenId++; sourceDetailController.abort()', c);
+  release({ code: 200, data: { videoId: 'current-42', m3u8Url: '/fresh' } });
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.equal(vm.runInContext('state.current', c), null);
+});
+
+test('refreshing an expired address preserves playback position for the same video', async () => {
+  const c = app();
+  c.requestJson = async () => ({ code: 200, data: { videoId: 'current-42', contentId: '42', m3u8Url: '/fresh' } });
+  const switched = [];
+  c.player = { currentTime: 23, notice: {}, switchUrl: async url => switched.push(url) };
+  vm.runInContext("art=player; hls={}; state.current={sourceKey:'currentapk',videoId:'current-42',contentId:'42'}", c);
+  await vm.runInContext('refreshSourcePlayback(hls)', c);
+  assert.deepEqual(switched, ['/fresh']);
+  assert.equal(c.player.seek, 23);
+});

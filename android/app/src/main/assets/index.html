@@ -6,12 +6,12 @@
   <meta name="theme-color" id="themeColorMeta" content="#0F1012">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' https: blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
   <title>红心 Cinema Pro</title>
-  <link rel="stylesheet" href="/app.css?v=10">
-  <script src="/icons.js?v=10" defer></script>
-  <script src="/hls.min.js?v=10" defer></script>
-  <script src="/artplayer.js?v=10" defer></script>
-  <script src="/recommender.js?v=10" defer></script>
-  <script src="/app.js?v=10" defer></script>
+  <link rel="stylesheet" href="/app.css?v=11">
+  <script src="/icons.js?v=11" defer></script>
+  <script src="/hls.min.js?v=11" defer></script>
+  <script src="/artplayer.js?v=11" defer></script>
+  <script src="/recommender.js?v=11" defer></script>
+  <script src="/app.js?v=11" defer></script>
 </head>
 <body data-theme="minimal" data-mode="dark" data-motion="expressive">
   <section id="activationGate" class="activation-gate" hidden aria-label="永久激活验证">
@@ -230,11 +230,11 @@
             <div class="card-group-item card-group-block">
               <div class="setting-head">
                 <span class="setting-icon-badge"><i data-lucide="database"></i></span>
-                <span class="setting-copy"><strong>视频源</strong><span>选择原有接口或公开测试源</span></span>
+                <span class="setting-copy"><strong>视频源</strong><span>选择原有接口或新内容源</span></span>
               </div>
               <div class="segmented-group" id="videoSourceGroup" role="radiogroup" aria-label="视频源">
                 <button type="button" class="seg-btn selected" data-source-preset="local" role="radio" aria-checked="true"><i data-lucide="database"></i><span>原有接口</span></button>
-                <button type="button" class="seg-btn" data-source-preset="currentapk" role="radio" aria-checked="false"><i data-lucide="film"></i><span>公开测试源</span></button>
+                <button type="button" class="seg-btn" data-source-preset="currentapk" role="radio" aria-checked="false"><i data-lucide="film"></i><span>新内容源</span></button>
               </div>
               <div class="setting-copy" id="videoSourceNote"><span>正在读取视频源状态…</span></div>
             </div>
@@ -328,7 +328,7 @@
           <div class="card-group">
             <div class="card-group-item setting-row">
               <img class="about-logo" src="/logo.png" alt="">
-              <span class="setting-copy"><strong>红心 Cinema Pro</strong><span>版本 3.5.1</span></span>
+              <span class="setting-copy"><strong>红心 Cinema Pro</strong><span>版本 3.5.2</span></span>
               <span class="version-badge">M3 Expressive</span>
             </div>
             <button type="button" class="card-group-item setting-row" id="openDisclaimer">
