@@ -28,3 +28,8 @@ __pycache__/
 *.py[cod]
 .DS_Store
 Thumbs.db
+
+# 本地临时工作目录与分析脚本
+.work/
+rev/
+tools/

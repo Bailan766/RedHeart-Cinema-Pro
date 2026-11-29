@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
         configureWindow();
         ApiClient apiClient = new ApiClient(this, new AppConfig());
         licenseManager = new LicenseManager(this, apiClient);
-        router = new LocalRouter(getAssets(), apiClient, licenseManager);
+        router = new LocalRouter(this, getAssets(), apiClient, licenseManager);
 
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(DEFAULT_SURFACE);
@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
         });
 
         webView = new WebView(this);
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         webView.setBackgroundColor(DEFAULT_SURFACE);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         configureWebView(webView.getSettings());
@@ -338,13 +339,19 @@ public final class MainActivity extends Activity {
         public void onHideCustomView() {
             hideCustomView();
         }
+
+        @Override
+        public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+            if (BuildConfig.DEBUG) android.util.Log.i("RHWeb", message.message() + " @" + message.sourceId() + ":" + message.lineNumber());
+            return true;
+        }
     }
 
     private final class CinemaWebViewClient extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            return router.handles(uri) ? router.route(uri) : super.shouldInterceptRequest(view, request);
+            return router.handles(uri) ? router.route(uri, request.getRequestHeaders()) : super.shouldInterceptRequest(view, request);
         }
 
         @Override

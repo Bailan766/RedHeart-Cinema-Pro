@@ -1,0 +1,129 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+const assets = path.join(__dirname, '../app/src/main/assets');
+function app() {
+  const nodes = new Map();
+  const document = {
+    addEventListener() {},
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, {
+        hidden: false, textContent: '', value: '',
+        querySelector() { return null; },
+        replaceChildren() {}, append() {}, setAttribute() {}, removeAttribute() {},
+        classList: { toggle() {}, add() {}, remove() {} }
+      });
+      return nodes.get(id);
+    }
+  };
+  const context = vm.createContext({
+    document, window: {}, localStorage: { getItem() { return null; }, setItem() {} },
+    RedHeartRec: { normalizeState() { return {}; } },
+    AbortController, URLSearchParams, URL, setTimeout, clearTimeout
+  });
+  vm.runInContext(fs.readFileSync(path.join(assets, 'app.js'), 'utf8'), context);
+  vm.runInContext(`
+    renderSettings = () => {}; toast = () => {}; feedHeading = () => {};
+    createLoadingIndicator = () => ({}); el = () => ({ append() {} });
+    renderCards = () => {}; setLoadMoreLoading = () => {}; loadCategories = async () => {};
+    state.settings.videoSource = 'currentapk';
+  `, context);
+  return context;
+}
+
+test('public source stays selected in the personalized recommendation tab', () => {
+  const c = app();
+  vm.runInContext("state.mode = 'brush'; state.settings.personalize = true", c);
+  assert.equal(vm.runInContext('isPersonalBrush()', c), false);
+});
+
+test('switching from settings invalidates the old feed before returning to explore', async () => {
+  const c = app();
+  c.fetch = async () => ({ ok: true, json: async () => ({ code: 200, current: 'currentapk' }) });
+  vm.runInContext("state.page = 'settings'; state.videos = [{videoId: 1}]; state.lastId = 99; loadFeed = async () => { state.videos = []; state.lastId = 0; }", c);
+  await vm.runInContext("switchVideoSource('currentapk')", c);
+  assert.equal(vm.runInContext('state.videos.length', c), 0);
+  assert.equal(vm.runInContext('state.lastId', c), 0);
+});
+
+test('failed source switch preserves the current selection', async () => {
+  const c = app();
+  c.fetch = async () => ({ ok: false, status: 500, json: async () => ({ code: 500, msg: 'failed' }) });
+  vm.runInContext("state.settings.videoSource = 'local'", c);
+  await vm.runInContext("switchVideoSource('currentapk')", c);
+  assert.equal(vm.runInContext('state.settings.videoSource', c), 'local');
+});
+
+test('source feed honors the end of pagination returned by the router', async () => {
+  const c = app();
+  c.requestJson = async () => ({ data: [{ videoId: 'ext-bbb' }], hasMore: false });
+  await vm.runInContext('loadFeed(true)', c);
+  assert.equal(vm.runInContext('state.hasMore', c), false);
+});
+
+test('launch does not include the probe that changes sources and activates a device', () => {
+  assert.equal(fs.readFileSync(path.join(assets, 'index.html'), 'utf8').includes('api_probe.js'), false);
+});
+
+test('saved external videos use the same-origin media proxy when reopened', () => {
+  const c = app();
+  c.savedVideo = { m3u8Url: 'https://cdn.example/master.m3u8?token=a&part=2' };
+  assert.equal(vm.runInContext('playbackUrl(savedVideo)', c),
+    '/api/source/media?url=' + encodeURIComponent(c.savedVideo.m3u8Url));
+  c.savedVideo.m3u8Url = '/api/source/media?url=https%3A%2F%2Fcdn.example%2Fmaster.m3u8';
+  assert.equal(vm.runInContext('playbackUrl(savedVideo)', c), c.savedVideo.m3u8Url);
+  c.savedVideo.m3u8Url = '/api/m3u8?path=video&videoId=123';
+  assert.equal(vm.runInContext('playbackUrl(savedVideo)', c), c.savedVideo.m3u8Url);
+});
+
+test('external videos do not request related content from the local source', async () => {
+  const c = app();
+  let calls = 0;
+  c.requestJson = async () => { calls++; return {}; };
+  await vm.runInContext("loadRelatedVideos({videoId: 'ext-old', m3u8Url: 'https://cdn.example/master.m3u8'})", c);
+  assert.equal(calls, 0);
+  assert.equal(vm.runInContext("$('relatedSection').hidden", c), true);
+});
+
+test('closing the mini-player clears its current video without a reference error', () => {
+  const c = app();
+  vm.runInContext(`
+    document.body = { classList: { remove() {} } };
+    updateCounts = () => {};
+    state.current = { videoId: 'ext-bbb' };
+    state.minimized = true;
+    stopMiniPlayer();
+  `, c);
+  assert.equal(vm.runInContext('state.current', c), null);
+  assert.equal(vm.runInContext('state.minimized', c), false);
+});
+
+test('a pending source switch prevents a second native preference mutation', async () => {
+  const c = app();
+  let release;
+  let calls = 0;
+  c.fetch = () => { calls++; return new Promise(resolve => { release = resolve; }); };
+  vm.runInContext('loadFeed = async () => {}', c);
+  const pending = vm.runInContext("switchVideoSource('currentapk')", c);
+  await vm.runInContext("switchVideoSource('local')", c);
+  assert.equal(calls, 1);
+  release({ ok: true, json: async () => ({ code: 200, current: 'currentapk' }) });
+  await pending;
+  assert.equal(vm.runInContext('sourceSwitchInProgress', c), false);
+});
+
+test('an old startup source response cannot replace an explicit switch', async () => {
+  const c = app();
+  let release;
+  c.requestJson = () => new Promise(resolve => { release = resolve; });
+  c.fetch = async () => ({ ok: true, json: async () => ({ code: 200, current: 'currentapk' }) });
+  vm.runInContext("loadFeed = async () => {}; state.settings.videoSource = 'local'", c);
+  const startup = vm.runInContext('initializeVideoSource()', c);
+  await vm.runInContext("switchVideoSource('currentapk')", c);
+  release({ current: 'local' });
+  await startup;
+  assert.equal(vm.runInContext('state.settings.videoSource', c), 'currentapk');
+});

@@ -176,7 +176,8 @@ const defaultSettings = {
   themePreset: 'minimal',
   colorMode: 'dark',
   amoled: false,
-  expressiveMotion: true
+  expressiveMotion: true,
+  videoSource: 'local'
 };
 const state = {
   page: 'explore',
@@ -212,6 +213,8 @@ let art = null;
 let hls = null;
 let requestController = null;
 let relatedController = null;
+let sourceSwitchInProgress = false;
+let sourceRevision = 0;
 let restoreFocus = null;
 let savedSecond = -1;
 let gateFromSettings = false;
@@ -317,7 +320,7 @@ function updateScrollChrome() {
 }
 
 /* === Recommender & Navigation === */
-function isPersonalBrush() { return state.mode === 'brush' && state.settings.personalize; }
+function isPersonalBrush() { return state.settings.videoSource !== 'currentapk' && state.mode === 'brush' && state.settings.personalize; }
 function refreshRecProfile() {
   state.recProfile = RedHeartRec.buildProfile({
     favorites: state.favorites,
@@ -763,10 +766,17 @@ function search(query) {
   loadFeed(true);
 }
 async function loadCategories() {
+  if (state.settings.videoSource === 'currentapk') {
+    state.categories = [{ id: 2, label: '全部' }];
+    syncCategoryTrigger();
+    return;
+  }
+  const source = state.settings.videoSource;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const json = await requestJson('/api/init', controller.signal);
+    if (source !== state.settings.videoSource) return;
     const list = [{ id: 2, label: '全部' }];
     for (const category of json.categories || []) {
       if ([1, 2].includes(Number(category.classifyId))) continue;
@@ -834,9 +844,11 @@ async function loadFeed(reset = true) {
     } else {
       const params = new URLSearchParams({
         mode: state.mode, classifyId: state.category, sortType: state.sort,
-        page: nextPage, pageSize: 24, lastId: reset ? 0 : state.lastId, q: state.query
+        page: nextPage, pageSize: 24, lastId: reset ? 0 : state.lastId, q: state.query,
+        source: state.settings.videoSource
       });
-      json = await requestJson('/api/videos?' + params, controller.signal);
+      const feedPath = state.settings.videoSource === 'currentapk' ? '/api/source/videos' : '/api/videos';
+      json = await requestJson(feedPath + '?' + params, controller.signal);
     }
     if (id !== state.requestId) return;
     const items = Array.isArray(json.data) ? json.data : [];
@@ -865,7 +877,7 @@ async function loadFeed(reset = true) {
     const prevLen = reset ? 0 : state.videos.length;
     state.videos = reset ? added : [...state.videos, ...added];
     state.pageNumber = nextPage;
-    state.hasMore = added.length > 0 && state.mode !== 'hot';
+    state.hasMore = json.hasMore !== false && added.length > 0 && state.mode !== 'hot';
     if (!reset && added.length > 0 && state.shortSession && state.mode === 'short') {
       const playlistKnown = new Set(state.playlist.map(video => video.videoId));
       const appendPlaylist = added.filter(video => !playlistKnown.has(video.videoId));
@@ -1229,6 +1241,11 @@ async function loadRelatedVideos(video) {
   const count = $('relatedCount');
   if (!section || !list || !count || !video || !video.videoId) return;
   relatedController?.abort();
+  if (video.sourceKey === 'currentapk' || playbackUrl(video).startsWith('/api/source/media?')) {
+    section.hidden = true;
+    list.replaceChildren();
+    return;
+  }
   relatedController = new AbortController();
   const signal = relatedController.signal;
   section.hidden = false;
@@ -1263,6 +1280,14 @@ async function loadRelatedVideos(video) {
   } catch (_) {
     if (!signal.aborted) { section.hidden = true; list.replaceChildren(); }
   } finally { clearTimeout(timer); }
+}
+
+function playbackUrl(video) {
+  const url = String(video.m3u8Url || '');
+  if (/^https:\/\//i.test(url) && new URL(url).hostname !== 'app.local') {
+    return '/api/source/media?url=' + encodeURIComponent(url);
+  }
+  return url;
 }
 
 function openVideo(video, playlist, options = {}) {
@@ -1305,7 +1330,7 @@ function openVideo(video, playlist, options = {}) {
   syncMiniPlayerUi();
   syncMiniPlayButton();
   art.poster = (state.shortSession ? (video.verticalCoverUrl || video.coverUrl) : video.coverUrl) || '';
-  art.switchUrl(video.m3u8Url).catch(() => { art.notice.show = '加载失败，请重新选择视频'; });
+  art.switchUrl(playbackUrl(video)).catch(() => { art.notice.show = '加载失败，请重新选择视频'; });
   state.history = [video, ...state.history.filter(item => item.videoId !== video.videoId)].slice(0, 100);
   save('hx_history', state.history);
   state.recState = RedHeartRec.recordWatch(state.recState, video, 0);
@@ -1484,8 +1509,7 @@ function enterAuthorizedApp(status) {
     initInfiniteScroll();
     syncSearchClear();
     updateScrollChrome();
-    loadCategories();
-    loadFeed(true);
+    initializeVideoSource();
   }
 }
 
@@ -1536,6 +1560,7 @@ async function submitActivation(rawText) {
 
 /* === Settings, Theme Controls & App Init === */
 function renderSettings() {
+  if (!state.settings.videoSource) state.settings.videoSource = 'local';
   $('settingAutoNext').checked = Boolean(state.settings.autoNext);
   $('settingResume').checked = Boolean(state.settings.resume);
   $('settingPrefetch').checked = Boolean(state.settings.prefetch);
@@ -1554,8 +1579,71 @@ function renderSettings() {
     btn.classList.toggle('selected', selected);
     btn.setAttribute('aria-checked', String(selected));
   });
+  document.querySelectorAll('[data-source-preset]').forEach(btn => {
+    const selected = btn.dataset.sourcePreset === (state.settings.videoSource || 'local');
+    btn.classList.toggle('selected', selected);
+    btn.setAttribute('aria-checked', String(selected));
+  });
   syncLicenseUi();
+  refreshSourceNote();
   updateCounts();
+}
+
+async function switchVideoSource(key) {
+  if (sourceSwitchInProgress) return;
+  sourceSwitchInProgress = true;
+  sourceRevision++;
+  try {
+    const res = await fetch('/api/source/switch?key=' + encodeURIComponent(key), { cache: 'no-store' });
+    const data = await res.json();
+    if (!res.ok || data.code !== 200 || !['local', 'currentapk'].includes(data.current)) {
+      throw new Error(data.msg || '视频源状态无效');
+    }
+    state.settings.videoSource = data.current;
+    save('hx_settings', state.settings);
+    requestController?.abort();
+    relatedController?.abort();
+    state.category = 2;
+    state.lastId = 0;
+    renderSettings();
+    toast('视频源已切换为「' + (data.currentLabel || key) + '」', 'success');
+    loadCategories();
+    await loadFeed(true);
+  } catch (err) {
+    toast('切换失败：' + err, 'error');
+  } finally {
+    sourceSwitchInProgress = false;
+  }
+}
+
+async function initializeVideoSource() {
+  const revision = sourceRevision;
+  try {
+    const data = await requestJson('/api/source');
+    if (revision !== sourceRevision) return;
+    if (['local', 'currentapk'].includes(data.current)) {
+      state.settings.videoSource = data.current;
+      save('hx_settings', state.settings);
+      renderSettings();
+    }
+  } catch (_) {}
+  if (revision !== sourceRevision) return;
+  loadCategories();
+  await loadFeed(true);
+}
+
+async function refreshSourceNote() {
+  const el = $('videoSourceNote');
+  if (!el) return;
+  try {
+    const res = await fetch('/api/source', { cache: 'no-store' });
+    const data = await res.json();
+    const list = data.options || [];
+    const opt = list.find(item => item.key === (state.settings.videoSource || 'local')) || {};
+    el.textContent = opt.note || '';
+  } catch (_) {
+    el.textContent = '视频源状态读取失败';
+  }
 }
 
 function clearHistory() {
@@ -1755,6 +1843,12 @@ function init() {
       save('hx_settings', state.settings);
       applyTheme();
       renderSettings();
+    });
+  });
+  document.querySelectorAll('[data-source-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      haptic('tap');
+      switchVideoSource(btn.dataset.sourcePreset);
     });
   });
   $('settingAmoled').addEventListener('change', () => {

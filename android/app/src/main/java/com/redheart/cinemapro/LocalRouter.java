@@ -23,6 +23,7 @@ final class LocalRouter {
     private final AssetManager assets;
     private final ApiClient apiClient;
     private final LicenseManager licenseManager;
+    private final SourcePrefs sourcePrefs;
     private final ExecutorService prefetchExecutor = Executors.newFixedThreadPool(3);
     private final Set<String> activePrefetches = ConcurrentHashMap.newKeySet();
 
@@ -40,10 +41,11 @@ final class LocalRouter {
         ASSET_TYPES = Collections.unmodifiableMap(types);
     }
 
-    LocalRouter(AssetManager assets, ApiClient apiClient, LicenseManager licenseManager) {
+    LocalRouter(android.content.Context context, AssetManager assets, ApiClient apiClient, LicenseManager licenseManager) {
         this.assets = assets;
         this.apiClient = apiClient;
         this.licenseManager = licenseManager;
+        this.sourcePrefs = new SourcePrefs(context);
     }
 
     boolean handles(Uri uri) {
@@ -51,6 +53,10 @@ final class LocalRouter {
     }
 
     WebResourceResponse route(Uri uri) {
+        return route(uri, Collections.emptyMap());
+    }
+
+    WebResourceResponse route(Uri uri, Map<String, String> requestHeaders) {
         String path = uri.getPath() == null ? "/" : uri.getPath();
         try {
             if (ASSET_TYPES.containsKey(path)) {
@@ -64,6 +70,18 @@ final class LocalRouter {
             if ("/api/license/activate".equals(path)) {
                 JSONObject activated = licenseManager.activate(value(uri, "key", ""));
                 return json(activated, activated.optInt("code", 200));
+            }
+            // 视频源选择属于界面配置，放在激活闸门之前；内容接口仍受闸门保护
+            if ("/api/source".equals(path)) {
+                return json(sourceState(), 200);
+            }
+            if ("/api/source/switch".equals(path)) {
+                String key = value(uri, "key", SourcePrefs.LOCAL);
+                if (!SourcePrefs.LOCAL.equals(key) && !SourcePrefs.CURRENT_APK.equals(key)) {
+                    return json(new JSONObject().put("code", 400).put("msg", "未知视频源"), 400);
+                }
+                sourcePrefs.set(key);
+                return json(sourceState(), 200);
             }
             if (!licenseManager.isAuthorized()) {
                 if ("/api/img".equals(path) || "/api/key".equals(path) || "/api/m3u8".equals(path)) {
@@ -88,6 +106,13 @@ final class LocalRouter {
                         longValue(uri, "lastId", 0),
                         value(uri, "q", "")
                     ), 200);
+                case "/api/source/videos":
+                    return json(loadSourceVideos(uri), 200);
+                case "/api/source/media": {
+                    ExternalMediaProxy.Payload media = ExternalMediaProxy.fetch(value(uri, "url", ""), requestHeaders);
+                    return response(media.status, media.status >= 400 ? "Error" : "OK", media.mime,
+                        media.mime.contains("mpegurl") ? "UTF-8" : null, media.stream, media.headers);
+                }
                 case "/api/recommend":
                     return json(apiClient.loadRecommended(
                         value(uri, "tags", ""),
@@ -131,6 +156,88 @@ final class LocalRouter {
                 return text("Request failed", "text/plain", 500);
             }
         }
+    }
+
+    /** 视频源状态：当前选择 + 两个可选项。 */
+    private JSONObject sourceState() throws Exception {
+        JSONObject out = new JSONObject();
+        String current = sourcePrefs.get();
+        out.put("code", 200);
+        out.put("current", current);
+        out.put("currentLabel", SourcePrefs.label(current));
+        org.json.JSONArray options = new org.json.JSONArray();
+
+        JSONObject local = new JSONObject();
+        local.put("key", SourcePrefs.LOCAL);
+        local.put("label", SourcePrefs.label(SourcePrefs.LOCAL));
+        local.put("available", true);
+        local.put("note", "使用原有视频内容接口");
+        options.put(local);
+
+        JSONObject apk = new JSONObject();
+        apk.put("key", SourcePrefs.CURRENT_APK);
+        apk.put("label", SourcePrefs.label(SourcePrefs.CURRENT_APK));
+        apk.put("available", true);
+        apk.put("note", "3 条公开示例流，用于检查网络与播放；第三方内容源尚未接通");
+        options.put(apk);
+
+        out.put("options", options);
+        return out;
+    }
+
+    /** 按当前选择取列表。原有源原样转发，不做任何改动。 */
+    private static final String EXTRA_ASSET = "source_extra.json";
+
+    private JSONObject loadSourceVideos(Uri uri) throws Exception {
+        if (!SourcePrefs.CURRENT_APK.equals(value(uri, "source", sourcePrefs.get()))) {
+            return apiClient.loadVideos(value(uri, "mode", "classify"), intValue(uri, "classifyId", 2),
+                intValue(uri, "sortType", 1), intValue(uri, "page", 1), boundedPageSize(intValue(uri, "pageSize", 24)),
+                longValue(uri, "lastId", 0), value(uri, "q", ""));
+        }
+        return loadExtraSource(Math.max(1, intValue(uri, "page", 1)), value(uri, "q", ""));
+    }
+
+    /** 内置新源：assets/source_extra.json，字段对齐红心 video 模型（m3u8Url 即播放地址）。 */
+    private JSONObject loadExtraSource(int page, String query) throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("code", 200);
+        out.put("source", SourcePrefs.CURRENT_APK);
+        out.put("page", page);
+        out.put("hasMore", false);
+        out.put("lastId", 0);
+        out.put("data", new org.json.JSONArray());
+        out.put("count", 0);
+        if (page > 1) return out;
+        try (InputStream in = assets.open(EXTRA_ASSET)) {
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = in.read(chunk)) != -1) {
+                buf.write(chunk, 0, n);
+            }
+            JSONObject root = new JSONObject(
+                new String(buf.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray videos = root.optJSONArray("videos");
+            if (videos == null) {
+                videos = new org.json.JSONArray();
+            }
+            org.json.JSONArray normalized = new org.json.JSONArray();
+            String needle = query.trim().toLowerCase(java.util.Locale.ROOT);
+            for (int i = 0; i < videos.length(); i++) {
+                JSONObject video = new JSONObject(videos.getJSONObject(i).toString());
+                String searchable = video.optString("title") + " " + video.optString("nickName") + " " + video.optJSONArray("tags");
+                if (!needle.isEmpty() && !searchable.toLowerCase(java.util.Locale.ROOT).contains(needle)) continue;
+                String url = video.optString("m3u8Url");
+                if (!url.startsWith("https://")) throw new java.io.IOException("测试源需要 HTTPS 播放地址");
+                video.put("sourceKey", SourcePrefs.CURRENT_APK);
+                video.put("m3u8Url", M3u8Rewriter.externalUrl(url));
+                normalized.put(video);
+            }
+            out.put("data", normalized);
+            out.put("count", normalized.length());
+            out.put("note", root.optString("note", "内置新源"));
+        }
+        return out;
     }
 
     void close() {
