@@ -218,6 +218,7 @@ let requestController = null;
 let relatedController = null;
 let sourceSwitchInProgress = false;
 let sourceRevision = 0;
+let cachedSourceOptions = null;
 let restoreFocus = null;
 let savedSecond = -1;
 let gateFromSettings = false;
@@ -323,7 +324,8 @@ function updateScrollChrome() {
 }
 
 /* === Recommender & Navigation === */
-function isPersonalBrush() { return state.settings.videoSource !== 'currentapk' && state.mode === 'brush' && state.settings.personalize; }
+function isCurrentSource() { return state.settings.videoSource === 'currentapk'; }
+function isPersonalBrush() { return !isCurrentSource() && state.mode === 'brush' && state.settings.personalize; }
 function refreshRecProfile() {
   state.recProfile = RedHeartRec.buildProfile({
     favorites: state.favorites,
@@ -541,7 +543,7 @@ function buildVideoCard(video, playlist, short, showRecActions, animIndex) {
   open.setAttribute('aria-label', '播放：' + (video.title || '未命名视频'));
   open.addEventListener('click', () => {
     haptic('tap');
-    openVideo(video, playlist);
+    openVideo(video, playlist, { triggerEl: open });
   });
 
   const thumb = el('div', 'card-thumb');
@@ -707,23 +709,33 @@ function renderRecProfileBar() {
 }
 
 function feedHeading() {
+  const isExternal = isCurrentSource();
+  const categoryBtn = $('categoryTrigger');
+  if (categoryBtn) categoryBtn.hidden = isExternal;
+  const exploreTabs = $('exploreTabs');
+  if (exploreTabs) exploreTabs.hidden = isExternal;
   const cat = state.categories.find(c => Number(c.id) === Number(state.category));
-  $('feedTitle').textContent = state.mode === 'classify' && state.category !== 2 && cat ? cat.label : titles[state.mode];
-  if (isPersonalBrush()) {
-    const profile = state.recProfile || refreshRecProfile();
-    if (profile.isColdStart) {
-      $('feedSubtitle').textContent = '多看几部或收藏喜欢的内容，推荐会更懂你';
-    } else if (state.recFocusTag) {
-      $('feedSubtitle').textContent = '聚焦偏好：#' + state.recFocusTag;
-    } else if (profile.topTags.length) {
-      $('feedSubtitle').textContent = '根据你的偏好：' + profile.topTags.slice(0, 3).map(item => '#' + item.tag).join(' · ');
-    } else {
-      $('feedSubtitle').textContent = subtitles.brush;
-    }
+  if (isExternal && state.mode !== 'search') {
+    $('feedTitle').textContent = '新内容源';
+    $('feedSubtitle').textContent = '最新内容列表 · 支持上方关键词搜索';
   } else {
-    $('feedSubtitle').textContent = state.mode === 'search' ? '“' + state.query + '”' : subtitles[state.mode];
+    $('feedTitle').textContent = state.mode === 'classify' && state.category !== 2 && cat ? cat.label : titles[state.mode];
+    if (isPersonalBrush()) {
+      const profile = state.recProfile || refreshRecProfile();
+      if (profile.isColdStart) {
+        $('feedSubtitle').textContent = '多看几部或收藏喜欢的内容，推荐会更懂你';
+      } else if (state.recFocusTag) {
+        $('feedSubtitle').textContent = '聚焦偏好：#' + state.recFocusTag;
+      } else if (profile.topTags.length) {
+        $('feedSubtitle').textContent = '根据你的偏好：' + profile.topTags.slice(0, 3).map(item => '#' + item.tag).join(' · ');
+      } else {
+        $('feedSubtitle').textContent = subtitles.brush;
+      }
+    } else {
+      $('feedSubtitle').textContent = state.mode === 'search' ? '“' + state.query + '”' : subtitles[state.mode];
+    }
   }
-  $('sortTrigger').hidden = state.mode !== 'classify';
+  $('sortTrigger').hidden = isExternal || state.mode !== 'classify';
   $('refreshRecBtn').hidden = !isPersonalBrush();
   syncCategoryTrigger();
   syncSortTrigger();
@@ -765,6 +777,7 @@ function search(query) {
   state.query = value;
   state.mode = 'search';
   state.category = 2;
+  state.lastId = 0;
   navigate('explore');
   loadFeed(true);
 }
@@ -875,7 +888,13 @@ async function loadFeed(reset = true) {
     } else {
       const known = new Set(reset ? [] : state.videos.map(video => video.videoId));
       added = items.filter(video => { if (known.has(video.videoId)) return false; known.add(video.videoId); return true; });
-      state.lastId = items.length ? items[items.length - 1].videoId : state.lastId;
+      if (json.lastId !== undefined && json.lastId !== null && String(json.lastId) !== '') {
+        state.lastId = json.lastId;
+      } else if (items.length) {
+        state.lastId = items[items.length - 1].videoId;
+      } else if (reset) {
+        state.lastId = 0;
+      }
     }
     const prevLen = reset ? 0 : state.videos.length;
     state.videos = reset ? added : [...state.videos, ...added];
@@ -1336,16 +1355,25 @@ async function openVideo(video, playlist, options = {}) {
   const opening = ++playerOpenId;
   sourceDetailController?.abort();
   if (canResolveSourceVideo(video)) {
+    const triggerEl = options.triggerEl;
     const controller = new AbortController();
     sourceDetailController = controller;
     const timer = setTimeout(() => controller.abort(), 22000);
+    triggerEl?.classList?.add('is-loading');
+    triggerEl?.setAttribute?.('aria-busy', 'true');
+    toast('正在获取播放地址…', 'info');
     try {
       video = await resolveSourceVideo(video, controller.signal);
       if (opening !== playerOpenId) return;
+      $('toast')?.classList?.remove('show');
     } catch (error) {
       if (opening === playerOpenId) toast(error.name === 'AbortError' ? '获取播放地址超时，请重试' : error.message, 'error');
       return;
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      triggerEl?.classList?.remove('is-loading');
+      triggerEl?.removeAttribute?.('aria-busy');
+    }
   }
   if (!video.m3u8Url) { toast('该内容暂无播放地址', 'error'); return; }
   sourceRefreshAttempted = false;
@@ -1644,8 +1672,17 @@ function renderSettings() {
     btn.setAttribute('aria-checked', String(selected));
   });
   syncLicenseUi();
-  refreshSourceNote();
+  if (cachedSourceOptions) applySourceNote(cachedSourceOptions);
+  else refreshSourceNote();
   updateCounts();
+}
+
+function applySourceNote(options) {
+  const el = $('videoSourceNote');
+  if (!el) return;
+  const list = Array.isArray(options) ? options : [];
+  const opt = list.find(item => item.key === (state.settings.videoSource || 'local')) || {};
+  el.textContent = opt.note || '';
 }
 
 async function switchVideoSource(key) {
@@ -1659,11 +1696,13 @@ async function switchVideoSource(key) {
       throw new Error(data.msg || '视频源状态无效');
     }
     state.settings.videoSource = data.current;
+    if (Array.isArray(data.options)) cachedSourceOptions = data.options;
     save('hx_settings', state.settings);
     requestController?.abort();
     playerOpenId++;
     sourceDetailController?.abort();
     relatedController?.abort();
+    if (data.current === 'currentapk' && state.mode !== 'search') state.mode = 'classify';
     state.category = 2;
     state.lastId = 0;
     renderSettings();
@@ -1684,6 +1723,8 @@ async function initializeVideoSource() {
     if (revision !== sourceRevision) return;
     if (['local', 'currentapk'].includes(data.current)) {
       state.settings.videoSource = data.current;
+      if (Array.isArray(data.options)) cachedSourceOptions = data.options;
+      if (data.current === 'currentapk' && state.mode !== 'search') state.mode = 'classify';
       save('hx_settings', state.settings);
       renderSettings();
     }
@@ -1699,9 +1740,9 @@ async function refreshSourceNote() {
   try {
     const res = await fetch('/api/source', { cache: 'no-store' });
     const data = await res.json();
-    const list = data.options || [];
-    const opt = list.find(item => item.key === (state.settings.videoSource || 'local')) || {};
-    el.textContent = opt.note || '';
+    const list = Array.isArray(data.options) ? data.options : [];
+    cachedSourceOptions = list;
+    applySourceNote(list);
   } catch (_) {
     el.textContent = '视频源状态读取失败';
   }

@@ -104,6 +104,7 @@ final class CurrentSourceClient {
         String data = Base64.encodeToString(CurrentSourceCodec.encrypt(payload.toString(),
             BuildConfig.CURRENT_SOURCE_KEY, BuildConfig.CURRENT_SOURCE_IV), Base64.NO_WRAP);
         long timestamp = System.currentTimeMillis() / 1000;
+        // 上游接口按原始 Base64（保留 '+'、'/'、'='）验签与解码，此处有意不做表单 URL 编码
         String body = "_ver=v2&client=android&timestamp=" + timestamp + "&data=" + data + "&sign="
             + CurrentSourceCodec.sign(data, timestamp, BuildConfig.CURRENT_SOURCE_KEY);
         URL address = new URL(BuildConfig.CURRENT_SOURCE_BASE + path);

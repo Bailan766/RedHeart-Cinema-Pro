@@ -34,4 +34,19 @@ public final class ExternalHlsTest {
         assertTrue(M3u8Rewriter.rewriteExternal("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"" + key + "\"\n",
             "https://media.example/list.m3u8").contains(key));
     }
+
+    @Test public void handlesEmptySpacesAndInvalidUrisWithoutThrowing() {
+        String result = M3u8Rewriter.rewriteExternal("#EXTM3U\n"
+            + "#EXT-X-KEY:METHOD=AES-128,URI=\"\"\n"
+            + "#EXT-X-MAP:URI=\"init part.mp4\"\n"
+            + "#EXT-X-KEY:METHOD=AES-128,URI=\"http://[::invalid\"\n"
+            + "seg 01.ts\n"
+            + "bad[segment].ts\n",
+            "https://media.example/video/list.m3u8");
+        assertTrue(result.contains("URI=\"\"\n"));
+        assertTrue(result.contains("URI=\"" + M3u8Rewriter.externalUrl("https://media.example/video/init%20part.mp4") + "\""));
+        assertTrue(result.contains("URI=\"http://[::invalid\""));
+        assertTrue(result.contains(M3u8Rewriter.externalUrl("https://media.example/video/seg%2001.ts")));
+        assertTrue(result.contains("bad[segment].ts\n"));
+    }
 }

@@ -663,6 +663,7 @@ body.has-mini-player main { padding-bottom: calc(196px + env(safe-area-inset-bot
 }
 .video-card:active { transform: scale(0.975); }
 .card-open { display: block; width: 100%; text-align: left; padding: 0; flex: 1; }
+.card-open.is-loading { opacity: 0.6; pointer-events: none; transition: opacity 150ms ease; }
 .card-thumb {
   position: relative;
   aspect-ratio: 16 / 9;

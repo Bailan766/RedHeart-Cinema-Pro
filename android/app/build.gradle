@@ -36,8 +36,8 @@ android {
         applicationId "com.redheart.cinemapro"
         minSdk 24
         targetSdk 35
-        versionCode 11
-        versionName "3.5.2"
+        versionCode 12
+        versionName "3.5.3"
 
         buildConfigField "String", "API_DOMAINS", javaString(configValue("REDHEART_API_DOMAINS"))
         buildConfigField "String", "IMAGE_DOMAINS", javaString(configValue("REDHEART_IMAGE_DOMAINS"))

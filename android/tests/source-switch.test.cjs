@@ -5,10 +5,12 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const assets = path.join(__dirname, '../app/src/main/assets');
-function app() {
+function app(options = {}) {
   const nodes = new Map();
   const document = {
+    body: { classList: { add() {}, remove() {} } },
     addEventListener() {},
+    querySelectorAll() { return []; },
     getElementById(id) {
       if (!nodes.has(id)) nodes.set(id, {
         hidden: false, textContent: '', value: '',
@@ -26,7 +28,9 @@ function app() {
   });
   vm.runInContext(fs.readFileSync(path.join(assets, 'app.js'), 'utf8'), context);
   vm.runInContext(`
-    renderSettings = () => {}; toast = () => {}; feedHeading = () => {};
+    ${options.keepRenderSettings ? '' : 'renderSettings = () => {};'}
+    toast = () => {};
+    ${options.keepFeedHeading ? '' : 'feedHeading = () => {};'}
     createLoadingIndicator = () => ({}); el = () => ({ append() {} });
     renderCards = () => {}; setLoadMoreLoading = () => {}; loadCategories = async () => {};
     state.settings.videoSource = 'currentapk';
@@ -175,4 +179,99 @@ test('refreshing an expired address preserves playback position for the same vid
   await vm.runInContext('refreshSourcePlayback(hls)', c);
   assert.deepEqual(switched, ['/fresh']);
   assert.equal(c.player.seek, 23);
+});
+
+test('search pagination preserves json.lastId cursor and falls back to last videoId when missing', async () => {
+  const c = app();
+  const urls = [];
+  c.requestJson = async url => {
+    urls.push(url);
+    if (urls.length === 1) {
+      return { data: [{ videoId: 'current-10' }], lastId: 'cursor_abc', hasMore: true };
+    }
+    return { data: [{ videoId: 'current-11' }], hasMore: false };
+  };
+  vm.runInContext("state.mode = 'search'; state.query = '测试'", c);
+  await vm.runInContext('loadFeed(true)', c);
+  assert.equal(vm.runInContext('state.lastId', c), 'cursor_abc');
+  await vm.runInContext('loadFeed(false)', c);
+  assert.equal(new URL('https://app.local' + urls[1]).searchParams.get('lastId'), 'cursor_abc');
+  assert.equal(vm.runInContext('state.lastId', c), 'current-11');
+});
+
+test('openVideo shows loading state on triggerEl and cleans up after resolving detail', async () => {
+  const c = app();
+  const classes = new Set();
+  const attrs = {};
+  const toasts = [];
+  const toastRemoved = [];
+  c.toast = (msg, type) => toasts.push({ msg, type });
+  c.document.getElementById('toast').classList.remove = name => toastRemoved.push(name);
+  let release;
+  c.requestJson = () => new Promise(resolve => { release = resolve; });
+  vm.runInContext(`
+    showDialog = () => {};
+    initPlayer = () => { art = { poster: '', switchUrl: async () => {}, notice: {} }; };
+    syncMiniPlayerUi = () => {};
+    syncMiniPlayButton = () => {};
+    saveRecState = () => {};
+    RedHeartRec.recordWatch = s => s;
+    updateCounts = () => {};
+    updatePlayerFavorite = () => {};
+    renderQueue = () => {};
+    loadRelatedVideos = () => {};
+    el = () => ({ addEventListener() {}, append() {} });
+  `, c);
+  c.triggerEl = {
+    classList: { add(name) { classes.add(name); }, remove(name) { classes.delete(name); } },
+    setAttribute(k, v) { attrs[k] = v; },
+    removeAttribute(k) { delete attrs[k]; }
+  };
+  const pending = vm.runInContext("openVideo({sourceKey:'currentapk',videoId:'current-42',contentId:'42'}, [], { triggerEl })", c);
+  assert.equal(classes.has('is-loading'), true);
+  assert.equal(attrs['aria-busy'], 'true');
+  assert.match(toasts[0].msg, /正在获取播放地址/);
+  release({ code: 200, data: { videoId: 'current-42', contentId: '42', m3u8Url: '/api/source/media?url=fresh' } });
+  await pending;
+  assert.equal(classes.has('is-loading'), false);
+  assert.equal('aria-busy' in attrs, false);
+  assert.equal(toastRemoved.includes('show'), true);
+});
+
+test('feedHeading hides unsupported controls in currentapk mode and restores them for local', () => {
+  const c = app({ keepFeedHeading: true });
+  vm.runInContext("state.settings.videoSource = 'currentapk'; state.mode = 'classify'; feedHeading();", c);
+  assert.equal(vm.runInContext("$('categoryTrigger').hidden", c), true);
+  assert.equal(vm.runInContext("$('exploreTabs').hidden", c), true);
+  assert.equal(vm.runInContext("$('sortTrigger').hidden", c), true);
+  assert.equal(vm.runInContext("$('feedTitle').textContent", c), '新内容源');
+  vm.runInContext("state.settings.videoSource = 'local'; state.mode = 'classify'; feedHeading();", c);
+  assert.equal(vm.runInContext("$('categoryTrigger').hidden", c), false);
+  assert.equal(vm.runInContext("$('exploreTabs').hidden", c), false);
+  assert.equal(vm.runInContext("$('sortTrigger').hidden", c), false);
+});
+
+test('renderSettings reuses cached source options without redundant /api/source requests', async () => {
+  const c = app({ keepRenderSettings: true });
+  let calls = 0;
+  c.fetch = async () => {
+    calls++;
+    return {
+      ok: true,
+      json: async () => ({
+        options: [
+          { key: 'local', note: '原有源说明' },
+          { key: 'currentapk', note: '新源说明' }
+        ]
+      })
+    };
+  };
+  vm.runInContext('updateCounts = () => {};', c);
+  vm.runInContext('renderSettings();', c);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls, 1);
+  assert.equal(vm.runInContext("$('videoSourceNote').textContent", c), '新源说明');
+  vm.runInContext('renderSettings();', c);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls, 1);
 });

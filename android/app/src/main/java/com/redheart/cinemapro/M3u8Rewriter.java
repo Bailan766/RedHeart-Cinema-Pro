@@ -8,31 +8,45 @@ import java.util.regex.Pattern;
 
 final class M3u8Rewriter {
     private static final Pattern KEY_URI = Pattern.compile("URI=\\\"[^\\\"]*\\\"");
+    private static final Pattern ATTRIBUTE_URI = Pattern.compile("URI=\"([^\"]*)\"");
 
     private M3u8Rewriter() {}
 
     /** Public HLS keeps its own keys and proxies every referenced resource. */
     static String rewriteExternal(String playlist, String finalUrl) {
         URI base = URI.create(finalUrl);
-        Pattern attribute = Pattern.compile("URI=\"([^\"]*)\"");
         StringBuilder output = new StringBuilder(playlist.length() + 512);
         for (String raw : playlist.split("\\r?\\n", -1)) {
             String line = raw.trim();
             if (line.startsWith("#")) {
-                Matcher matcher = attribute.matcher(line);
+                Matcher matcher = ATTRIBUTE_URI.matcher(line);
                 StringBuffer rewritten = new StringBuffer();
                 while (matcher.find()) {
                     matcher.appendReplacement(rewritten, Matcher.quoteReplacement(
-                        "URI=\"" + externalUrl(base.resolve(matcher.group(1)).toString()) + "\""));
+                        "URI=\"" + resolveExternal(base, matcher.group(1)) + "\""));
                 }
                 matcher.appendTail(rewritten);
                 line = rewritten.toString();
             } else if (!line.isEmpty()) {
-                line = externalUrl(base.resolve(line).toString());
+                line = resolveExternal(base, line);
             }
             output.append(line).append('\n');
         }
         return output.toString();
+    }
+
+    private static String resolveExternal(URI base, String rawRef) {
+        String trimmed = rawRef == null ? "" : rawRef.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("data:")) return trimmed;
+        try {
+            return externalUrl(base.resolve(trimmed).toString());
+        } catch (IllegalArgumentException firstError) {
+            try {
+                return externalUrl(base.resolve(trimmed.replace(" ", "%20")).toString());
+            } catch (IllegalArgumentException ignored) {
+                return trimmed;
+            }
+        }
     }
 
     static String externalUrl(String url) {
